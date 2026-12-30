@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { DataTable } from "./DataTable";
 import type { DataTableColumnDef } from "./types";
@@ -117,4 +117,23 @@ describe("DataTable", () => {
     expect(screen.getByText("No records found.")).toBeInTheDocument();
     expect(screen.getByRole("table")).toHaveAttribute("aria-busy", "false");
   });
+});
+
+it("delegates server paging without paginating or sorting the loaded rows again", async () => {
+  const onChange = vi.fn();
+  render(
+    <DataTable
+      columns={columns}
+      data={rows}
+      serverPage={{ pageIndex: 1, pageSize: 5, total: 13, onChange }}
+    />,
+  );
+  expect(getBodyRows()).toHaveLength(3);
+  expect(screen.queryByLabelText("Search table")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Name" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Go to next page" }));
+  expect(onChange).toHaveBeenCalledWith(2, 5);
+  await userEvent.click(screen.getByRole("combobox"));
+  await userEvent.click(screen.getByRole("option", { name: "10" }));
+  expect(onChange).toHaveBeenCalledWith(0, 10);
 });

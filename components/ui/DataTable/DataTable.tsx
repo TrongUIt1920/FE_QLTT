@@ -29,11 +29,15 @@ export function DataTable<TData extends RowData>({
   globalFilterPlaceholder = "Search table",
   initialPageSize = 5,
   isLoading = false,
+  serverPage,
   pageSizeOptions = [5, 10, 25],
 }: DataTableProps<TData>) {
   const messages = useContext(TableLocale);
   const table = useTable({
     features: dataTableFeatures,
+    manualPagination: Boolean(serverPage),
+    manualFiltering: Boolean(serverPage),
+    enableSorting: !serverPage,
     columns,
     data,
     getColumnCanGlobalFilter: (column) => column.id !== "actions",
@@ -50,36 +54,38 @@ export function DataTable<TData extends RowData>({
 
   const { globalFilter, pagination } = table.state;
   const visibleColumns = table.getAllLeafColumns().length || 1;
-  const rowCount = table.getFilteredRowModel().rows.length;
+  const rowCount = serverPage?.total ?? table.getFilteredRowModel().rows.length;
   const resolvedPageSizeOptions = pageSizeOptions.includes(initialPageSize)
     ? pageSizeOptions
     : [initialPageSize, ...pageSizeOptions].sort((first, second) => first - second);
 
   return (
     <Paper className="overflow-hidden" variant="outlined">
-      <div className="flex flex-col gap-3 border-b border-default p-4 sm:flex-row sm:items-center sm:justify-between">
-        <TextField
-          className="max-w-md"
-          fullWidth
-          label={globalFilterPlaceholder}
-          onChange={(event) => {
-            table.setGlobalFilter(event.target.value);
-          }}
-          size="small"
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search aria-hidden="true" size={17} strokeWidth={1.8} />
-                </InputAdornment>
-              ),
-            },
-          }}
-          placeholder={globalFilterPlaceholder}
-          value={String(globalFilter ?? "")}
-        />
-        <span className="text-xs font-medium text-muted">{messages.count(rowCount)}</span>
-      </div>
+      {!serverPage && (
+        <div className="flex flex-col gap-3 border-b border-default p-4 sm:flex-row sm:items-center sm:justify-between">
+          <TextField
+            className="max-w-md"
+            fullWidth
+            label={globalFilterPlaceholder}
+            onChange={(event) => {
+              table.setGlobalFilter(event.target.value);
+            }}
+            size="small"
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search aria-hidden="true" size={17} strokeWidth={1.8} />
+                  </InputAdornment>
+                ),
+              },
+            }}
+            placeholder={globalFilterPlaceholder}
+            value={String(globalFilter ?? "")}
+          />
+          <span className="text-xs font-medium text-muted">{messages.count(rowCount)}</span>
+        </div>
+      )}
 
       <TableContainer>
         <Table aria-busy={isLoading} size="small">
@@ -165,12 +171,18 @@ export function DataTable<TData extends RowData>({
         {...messages.pagination}
         component="div"
         count={rowCount}
-        onPageChange={(_, pageIndex) => table.setPageIndex(pageIndex)}
+        onPageChange={(_, pageIndex) =>
+          serverPage
+            ? serverPage.onChange(pageIndex, serverPage.pageSize)
+            : table.setPageIndex(pageIndex)
+        }
         onRowsPerPageChange={(event) => {
-          table.setPageSize(Number(event.target.value));
+          const size = Number(event.target.value);
+          if (serverPage) serverPage.onChange(0, size);
+          else table.setPageSize(size);
         }}
-        page={pagination.pageIndex}
-        rowsPerPage={pagination.pageSize}
+        page={serverPage?.pageIndex ?? pagination.pageIndex}
+        rowsPerPage={serverPage?.pageSize ?? pagination.pageSize}
         rowsPerPageOptions={resolvedPageSizeOptions}
       />
     </Paper>

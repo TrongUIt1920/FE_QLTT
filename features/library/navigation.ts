@@ -23,6 +23,9 @@ export function useFilters() {
   const params = useSearchParams();
   function change(values: Record<string, string>) {
     const next = new URLSearchParams(params.toString());
+    if (values.tab)
+      for (const key of Array.from(next.keys())) if (key !== "screen") next.delete(key);
+    if (!("view" in values) && !values.page) next.delete("page");
     for (const [name, value] of Object.entries(values)) {
       if (value) next.set(name, value);
       else next.delete(name);

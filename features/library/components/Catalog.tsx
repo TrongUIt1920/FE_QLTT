@@ -8,10 +8,10 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/utils/cn";
 import landscape from "../assets/library.webp";
-import { normalize } from "../domain";
-import { useCatalog } from "../hooks/use-library";
+import { Pagination } from "@/components/ui/Pagination";
+import { useCatalog, useBook } from "../hooks/use-library";
 import { useFilters } from "../navigation";
-import { searchSchema } from "../schemas/library";
+import { searchSchema, MAX_SEARCH_LENGTH } from "../schemas/library";
 import type { CatalogBook } from "../types";
 import { Cover } from "./Cover";
 import { QueryState } from "./QueryState";
@@ -48,6 +48,7 @@ function SearchBanner({ query, search }: { query: string; search: (q: string) =>
         <input
           {...register("q")}
           type="search"
+          maxLength={MAX_SEARCH_LENGTH}
           aria-label="Tên sách hoặc tác giả"
           placeholder="Tên sách hoặc tác giả…"
           className="h-10 min-w-0 flex-1 text-sm outline-none placeholder:text-muted sm:text-base"
@@ -78,7 +79,15 @@ function Available({ book }: { book: CatalogBook }) {
     </span>
   );
 }
-function BookDetails({ book, close }: { book: CatalogBook; close: () => void }) {
+function BookDetails({ id, close }: { id: string; close: () => void }) {
+  const query = useBook(id);
+  const book = query.data;
+  if (!book)
+    return (
+      <Modal title="Chi tiết sách" open onClose={close} closeLabel="Đóng">
+        <QueryState query={query} />
+      </Modal>
+    );
   return (
     <Modal title={book.title} open onClose={close} closeLabel="Đóng">
       <div className="flex flex-col gap-5 sm:flex-row">
@@ -118,21 +127,23 @@ const layoutOptions = [
   ["list", "Dạng danh sách", List],
 ] as const;
 export function CatalogView() {
-  const catalog = useCatalog();
   const { params, change } = useFilters();
   const [selected, setSelected] = useState<string>();
   const q = params.get("q") ?? "",
     genre = params.get("genre") ?? "";
   const available = params.get("available") === "1",
     list = params.get("view") === "list";
-  const books = catalog.data?.books.filter(
-    (book) =>
-      (!genre || book.genreIds.includes(genre)) &&
-      (!available || book.available > 0) &&
-      normalize(book.title + " " + book.author).includes(normalize(q)),
-  );
-  const detail = catalog.data?.books.find((book) => book.id === selected);
-  const clear = () => change({ q: "", genre: "", available: "" });
+  const publisherId = params.get("publisherId") ?? "";
+  const page = Number(params.get("page")) || 1;
+  const catalog = useCatalog({
+    page,
+    q: q || undefined,
+    genreId: genre || undefined,
+    publisherId: publisherId || undefined,
+    available: available || undefined,
+  });
+  const books = catalog.data?.books;
+  const clear = () => change({ q: "", genre: "", publisherId: "", available: "" });
   return (
     <>
       <SearchBanner key={q} query={q} search={(q) => change({ q })} />
@@ -147,11 +158,11 @@ export function CatalogView() {
             >
               {q ? "Kết quả tìm kiếm" : "Danh mục sách"}
               <span className="rounded-full bg-surface-selected px-2.5 py-0.5 text-sm font-semibold text-brand">
-                {books.length}
+                {catalog.data.meta.total}
               </span>
             </h2>
             <div className="flex w-full flex-wrap items-center gap-3 text-sm sm:w-auto sm:gap-5">
-              <label className="relative inline-flex h-10 min-w-0 flex-1 items-center rounded-md border border-default sm:flex-auto">
+              <label className="relative inline-flex h-10 min-w-0 flex-1 basis-36 items-center rounded-md border border-default sm:flex-auto">
                 <SlidersHorizontal
                   className="pointer-events-none absolute left-3 size-4 hidden sm:block"
                   aria-hidden
@@ -171,6 +182,19 @@ export function CatalogView() {
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-3 size-4" aria-hidden />
               </label>
+              <select
+                aria-label="Nhà xuất bản"
+                className="h-10 min-w-0 flex-1 basis-36 truncate sm:max-w-48 sm:flex-auto rounded-md border border-default bg-surface px-3 focus-visible:outline-brand"
+                value={publisherId}
+                onChange={(e) => change({ publisherId: e.target.value })}
+              >
+                <option value="">Tất cả nhà xuất bản</option>
+                {catalog.data.publishers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
@@ -244,7 +268,15 @@ export function CatalogView() {
               </Button>
             </div>
           )}
-          {detail && <BookDetails book={detail} close={() => setSelected(undefined)} />}
+          {catalog.data.meta.totalPages > 1 && (
+            <Pagination
+              className="mt-6"
+              page={page}
+              count={catalog.data.meta.totalPages}
+              onChange={(_, value) => change({ page: String(value) })}
+            />
+          )}
+          {selected && <BookDetails id={selected} close={() => setSelected(undefined)} />}
         </>
       )}
     </>

@@ -463,7 +463,7 @@ export const fixtures: Library = {
       phone: "0910000002",
       started: "2021-06-15",
       username: "nhanvien",
-      role: "NHANVIEN",
+      role: "STAFF",
     },
     {
       id: "NV03",
@@ -472,7 +472,7 @@ export const fixtures: Library = {
       phone: "0910000003",
       started: "2022-01-10",
       username: "nv03",
-      role: "NHANVIEN",
+      role: "STAFF",
     },
     {
       id: "NV04",
@@ -481,7 +481,7 @@ export const fixtures: Library = {
       phone: "0910000004",
       started: "2022-09-05",
       username: "nv04",
-      role: "NHANVIEN",
+      role: "STAFF",
     },
     {
       id: "NV05",
@@ -490,7 +490,7 @@ export const fixtures: Library = {
       phone: "0910000005",
       started: "2023-02-20",
       username: "nv05",
-      role: "NHANVIEN",
+      role: "STAFF",
     },
     {
       id: "NV06",
@@ -499,7 +499,7 @@ export const fixtures: Library = {
       phone: "0910000006",
       started: "2023-08-01",
       username: "nv06",
-      role: "NHANVIEN",
+      role: "STAFF",
     },
     {
       id: "NV07",
@@ -508,7 +508,7 @@ export const fixtures: Library = {
       phone: "0910000007",
       started: "2024-04-12",
       username: "nv07",
-      role: "NHANVIEN",
+      role: "STAFF",
     },
     {
       id: "NV08",
@@ -517,7 +517,7 @@ export const fixtures: Library = {
       phone: "0910000008",
       started: "2025-01-06",
       username: "nv08",
-      role: "NHANVIEN",
+      role: "STAFF",
     },
     {
       id: "NV09",
@@ -526,7 +526,7 @@ export const fixtures: Library = {
       phone: "0910000009",
       started: "2025-10-13",
       username: "nv09",
-      role: "NHANVIEN",
+      role: "STAFF",
     },
     {
       id: "NV10",
@@ -535,7 +535,7 @@ export const fixtures: Library = {
       phone: "0910000010",
       started: "2026-12-01",
       username: "nv10",
-      role: "NHANVIEN",
+      role: "STAFF",
     },
   ],
   loans: [

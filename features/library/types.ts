@@ -21,19 +21,45 @@ export interface Library {
 }
 export type CatalogBook = BookInput & {
   author: string;
+  publisherId: string;
   genres: string[];
   total: number;
   available: number;
 };
-export type Catalog = { books: CatalogBook[]; genres: Named[] };
-export type Inventory = "books" | "genres" | "authors" | "copies";
+export type Catalog = { books: CatalogBook[]; genres: Named[]; publishers: Named[]; meta: Meta };
+export type Meta = { page: number; pageSize: number; total: number; totalPages: number };
+export type Filters = Record<string, string | number | boolean | undefined>;
+export type Account = Staff & { hasAccount: boolean };
+export type DeskLoan = Omit<Loan, "items"> & {
+  status: "open" | "partial" | "closed";
+  overdue: boolean;
+  lateDays: number;
+  items: (Loan["items"][number] & { lateDays: number; title: string })[];
+};
+export type Backup = { name: string; createdAt: string; bytes: number };
+export type Restore = {
+  database: string;
+  counts: { tableName: string; current: number; restored: number }[];
+};
+export type ImportResult = {
+  valid: boolean;
+  rows: number;
+  imported: number;
+  errors: { line: number; field: string; message: string }[];
+};
+export type Inventory = "books" | "genres" | "authors" | "publishers" | "copies";
 export type Command =
   | { action: "saveBook"; value: BookInput; editing: boolean }
   | { action: "saveCopy"; value: Copy; editing: boolean }
-  | { action: "saveName"; kind: "genres" | "authors"; value: Named; editing: boolean }
+  | {
+      action: "saveName";
+      kind: "genres" | "authors" | "publishers";
+      value: Named;
+      editing: boolean;
+    }
   | { action: "remove"; kind: Inventory; id: string }
   | { action: "saveReader"; value: Reader; editing: boolean }
   | { action: "saveStaff"; value: StaffInput; editing: boolean }
   | { action: "borrow"; value: LoanInput }
-  | { action: "return"; id: string; copyIds: string[] }
+  | { action: "return"; id: string; copyIds?: string[] }
   | { action: "import"; csv: string };

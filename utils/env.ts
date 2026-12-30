@@ -40,7 +40,7 @@ export const publicEnvSchema = z
     }
   })
   .transform((env) => ({
-    NEXT_PUBLIC_API_BASE_URL: env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000/api",
+    NEXT_PUBLIC_API_BASE_URL: env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3001/api/v1",
     NEXT_PUBLIC_APP_ENV: env.NEXT_PUBLIC_APP_ENV,
     NEXT_PUBLIC_SITE_URL: env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   }));

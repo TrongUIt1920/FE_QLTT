@@ -71,6 +71,7 @@ export function applyCommand(data: Library, actor: Staff, command: Command, day:
         books: data.copies.some((copy) => copy.bookId === id),
         copies: referenced(data, id),
         authors: data.books.some((book) => book.authorId === id),
+        publishers: data.books.some((b) => b.publisherId === id),
         genres: data.books.some((book) => book.genreIds.includes(id)),
       };
       if (used[kind]) throw new Error("Không thể xóa vì đã có dữ liệu tham chiếu.");
@@ -138,7 +139,7 @@ export function applyCommand(data: Library, actor: Staff, command: Command, day:
     case "return": {
       const loan = lookup(data.loans, command.id);
       fromFuture(loan.borrowed, day);
-      if (!command.copyIds.length || new Set(command.copyIds).size !== command.copyIds.length)
+      if (!command.copyIds?.length || new Set(command.copyIds).size !== command.copyIds.length)
         throw new Error("Chọn các cuốn cần trả.");
       const items = command.copyIds.map((id) =>
         loan.items.find((item) => item.copyId === id && !item.returned),

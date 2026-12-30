@@ -3,12 +3,13 @@ import { useForm, Controller } from "react-hook-form";
 import { AutocompleteField } from "@/components/ui/AutocompleteField";
 import { InputField } from "@/components/ui/InputField";
 import { SelectBox } from "@/components/ui/SelectBox";
-import { catalogOf, lookup, nextId, today } from "../domain";
+import { lookup, nextId, today } from "../domain";
 import {
   bookSchema,
   conditions,
   copySchema,
   namedSchema,
+  publisherSchema,
   type BookInput,
   type Copy,
   type Named,
@@ -24,8 +25,8 @@ interface Props {
 const shortSuffix = 2;
 const options = (rows: Named[]) => rows.map((row) => ({ value: row.id, label: row.name }));
 export function BookForm({ data, id, close }: Props) {
-  const mutation = useSave(close);
-  const book = id ? lookup(catalogOf(data).books, id) : undefined;
+  const book = id ? lookup(data.books, id) : undefined;
+  const mutation = useSave(close, book);
   const { control, handleSubmit } = useForm<BookInput>({
     resolver: zodResolver(bookSchema),
     defaultValues: book ?? {
@@ -72,7 +73,7 @@ export function BookForm({ data, id, close }: Props) {
         name="genreIds"
         label="Thể loại"
         options={data.genres.map((g) => g.id)}
-        getOptionLabel={(value) => lookup(data.genres, value).name}
+        getOptionLabel={(value) => data.genres.find((item) => item.id === value)?.name ?? value}
         className="col-span-full"
         noOptionsText="Không tìm thấy thể loại"
       />
@@ -100,7 +101,7 @@ export function BookForm({ data, id, close }: Props) {
   );
 }
 export function CopyForm({ data, id, close }: Props) {
-  const mutation = useSave(close);
+  const mutation = useSave(close, id ? lookup(data.copies, id) : undefined);
   const { control, handleSubmit } = useForm<Copy>({
     resolver: zodResolver(copySchema),
     defaultValues: id
@@ -126,6 +127,7 @@ export function CopyForm({ data, id, close }: Props) {
       />
       <SelectBox
         name="bookId"
+        disabled={!!id && data.loans.some((l) => l.items.some((i) => i.copyId === id))}
         label="Đầu sách"
         control={control}
         className="col-span-full"
@@ -134,22 +136,30 @@ export function CopyForm({ data, id, close }: Props) {
     </Editor>
   );
 }
-export function NameForm({ data, id, close, kind }: { kind: "authors" | "genres" } & Props) {
-  const mutation = useSave(close);
+export function NameForm({
+  data,
+  id,
+  close,
+  kind,
+}: { kind: "authors" | "genres" | "publishers" } & Props) {
+  const mutation = useSave(close, id ? lookup(data[kind], id) : undefined);
+  const publisher = kind === "publishers";
   const author = kind === "authors";
   const { control, handleSubmit } = useForm<Named>({
-    resolver: zodResolver(namedSchema),
+    resolver: zodResolver(publisher ? publisherSchema : namedSchema),
     defaultValues: id
       ? lookup(data[kind], id)
-      : { id: nextId(author ? "TG" : "TL", data[kind], shortSuffix), name: "" },
+      : { id: publisher ? "" : nextId(author ? "TG" : "TL", data[kind], shortSuffix), name: "" },
   });
   const submit = handleSubmit((value) =>
     mutation.save({ action: "saveName", kind, value, editing: Boolean(id) }),
   );
-  const label = author ? "tác giả" : "thể loại";
+  const label = publisher ? "nhà xuất bản" : author ? "tác giả" : "thể loại";
   return (
     <Editor title={(id ? "Sửa " : "Thêm ") + label} close={close} submit={submit} {...mutation}>
-      <InputField name="id" control={control} label={"Mã " + label} disabled={Boolean(id)} />
+      {!publisher && (
+        <InputField name="id" control={control} label={"Mã " + label} disabled={Boolean(id)} />
+      )}
       <InputField name="name" control={control} label={"Tên " + label} />
     </Editor>
   );

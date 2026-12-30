@@ -46,7 +46,7 @@ export default function DeskView({ user, section }: { user: Staff; section: Sect
           </div>
           <Button
             variant="text"
-            onClick={() => logout.mutate(undefined, { onSuccess: () => goTo() })}
+            onClick={() => logout.mutate(undefined, { onSettled: () => goTo() })}
             isLoading={logout.isPending}
             startIcon={<LogOut size={16} />}
           >
@@ -82,12 +82,13 @@ export default function DeskView({ user, section }: { user: Staff; section: Sect
           <QueryState query={query} />
         ) : (
           <>
+            {query.isError && <QueryState query={query} />}
             {section === "kho-sach" && <InventoryView data={data} />}
             {section === "doc-gia" && <People data={data} />}
             {section === "muon-tra" && <Loans data={data} user={user} />}
             {section === "bao-cao" && <Reports data={data} admin={admin} />}
-            {admin && section === "nhan-vien" && <People data={data} staff />}
-            {admin && section === "du-lieu" && <DataView data={data} />}
+            {admin && section === "nhan-vien" && <People data={data} staff userId={user.id} />}
+            {admin && section === "du-lieu" && <DataView />}
           </>
         )}
       </div>

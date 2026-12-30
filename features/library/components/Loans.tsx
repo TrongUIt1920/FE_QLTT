@@ -8,22 +8,10 @@ import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useCommand } from "../hooks/use-library";
 import { useFilters } from "../navigation";
-import {
-  borrowedIds,
-  canBorrow,
-  displayDate,
-  lateDays,
-  loanStatus,
-  lookup,
-  outstanding,
-  shiftDate,
-  statuses,
-  titleOf,
-  today,
-} from "../domain";
+import { displayDate, lookup, outstanding, shiftDate, statuses, titleOf, today } from "../domain";
 import { DEFAULT_TERM_DAYS, loanSchema, type LoanInput } from "../schemas/library";
 import type { Desk } from "../services/library";
-import type { Loan, Staff } from "../types";
+import type { DeskLoan as Loan, Staff } from "../types";
 import { Editor, Filter, Ledger, Toolbar } from "./DeskControls";
 
 interface FormProps {
@@ -35,23 +23,38 @@ interface FormProps {
 function LoanForm({ data, user, close, show }: FormProps) {
   const mutation = useCommand();
   const day = today();
-  const { control, handleSubmit } = useForm<LoanInput>({
+  const { control, handleSubmit, setError } = useForm<LoanInput>({
     resolver: zodResolver(loanSchema),
     defaultValues: { borrowed: day, due: shiftDate(day, DEFAULT_TERM_DAYS), copyIds: [] },
   });
-  const busy = borrowedIds(data.loans);
-  const ids = data.copies.filter((copy) => canBorrow(copy, busy)).map((c) => c.id);
-  const submit = handleSubmit((value) =>
+
+  const ids = data.copies.filter((copy) => copy.available).map((c) => c.id);
+  const submit = handleSubmit((value) => {
+    const reader = lookup(data.readers, value.readerId);
+    if (
+      value.borrowed > today() ||
+      value.borrowed < reader.registered ||
+      value.borrowed < user.started
+    ) {
+      setError("borrowed", {
+        message: "Ngày mượn không được ở tương lai hoặc trước ngày đăng ký và ngày vào làm.",
+      });
+      return;
+    }
+    if (value.copyIds.some((id) => !ids.includes(id))) {
+      setError("copyIds", { message: "Hãy bỏ cuốn không còn khả dụng và chọn lại." });
+      return;
+    }
     mutation.mutate(
-      { action: "borrow", value },
+      { command: { action: "borrow", value } },
       {
         onSuccess: (id) => {
           close();
           show(id);
         },
       },
-    ),
-  );
+    );
+  });
   return (
     <Editor
       close={close}
@@ -85,7 +88,9 @@ function LoanForm({ data, user, close, show }: FormProps) {
         options={ids}
         filterSelectedOptions
         noOptionsText="Không có cuốn phù hợp"
-        getOptionLabel={(id) => id + " · " + titleOf(data, id)}
+        getOptionLabel={(id) =>
+          id + " · " + (ids.includes(id) ? titleOf(data, id) : "Không còn khả dụng")
+        }
       />
       <InputField type="date" label="Ngày mượn" control={control} name="borrowed" />
       <InputField type="date" label="Hạn trả" control={control} name="due" />
@@ -97,9 +102,9 @@ function Details({ data, loan, close }: { data: Desk; loan: Loan; close: () => v
   const closeButton = useRef<HTMLButtonElement>(null);
   const active = outstanding(loan);
   const reader = lookup(data.readers, loan.readerId);
-  const receive = (copyIds: string[]) =>
+  const receive = (copyIds?: string[]) =>
     mutation.mutate(
-      { action: "return", id: loan.id, copyIds },
+      { command: { action: "return", id: loan.id, copyIds } },
       {
         onSuccess: () => {
           closeButton.current?.focus();
@@ -118,10 +123,7 @@ function Details({ data, loan, close }: { data: Desk; loan: Loan; close: () => v
             Đóng
           </Button>
           {active.length > 0 && (
-            <Button
-              isLoading={mutation.isPending}
-              onClick={() => receive(active.map((item) => item.copyId))}
-            >
+            <Button isLoading={mutation.isPending} onClick={() => receive()}>
               Trả toàn bộ ({active.length})
             </Button>
           )}
@@ -139,17 +141,18 @@ function Details({ data, loan, close }: { data: Desk; loan: Loan; close: () => v
           Mượn {displayDate(loan.borrowed)} · Hạn {displayDate(loan.due)}
         </p>
         <p className="font-semibold text-brand" role="status">
-          {loanStatus(loan)} · Đã trả {loan.items.length - active.length}/{loan.items.length} cuốn
+          {loan.overdue ? statuses.overdue : statuses[loan.status]} · Đã trả{" "}
+          {loan.items.length - active.length}/{loan.items.length} cuốn
         </p>
         {loan.items.map((item) => {
-          const late = lateDays(loan.due, item.returned ?? today());
+          const late = item.lateDays;
           return (
             <div
               key={item.copyId}
               className="flex items-center justify-between gap-3 border-t border-default py-3"
             >
               <div>
-                <p className="font-medium text-foreground">{titleOf(data, item.copyId)}</p>
+                <p className="font-medium text-foreground">{item.title}</p>
                 <p>
                   {item.copyId} ·{" "}
                   {item.returned ? "Đã trả " + displayDate(item.returned) : "Chưa trả"}{" "}
@@ -182,13 +185,13 @@ export function Loans({ data, user }: { data: Desk; user: Staff }) {
   const selected = data.loans.find((loan) => loan.id === detail);
   const { params, change } = useFilters();
   const filter = params.get("filter") ?? "";
-  const day = today();
   const rows = useMemo(
     () =>
       data.loans.flatMap((loan) => {
-        const status = loanStatus(loan);
-        const late = outstanding(loan).length ? lateDays(loan.due, day) : 0;
-        if (filter && filter !== status && !(filter === statuses.overdue && late > 0)) return [];
+        const status = statuses[loan.status];
+        const late = loan.overdue ? loan.lateDays : 0;
+        if (filter && filter !== status && !(filter === statuses.overdue && loan.overdue))
+          return [];
         const reader = lookup(data.readers, loan.readerId);
         return [
           {
@@ -199,12 +202,12 @@ export function Loans({ data, user }: { data: Desk; user: Staff }) {
               loan.items.map((i) => i.copyId).join(", "),
               displayDate(loan.borrowed),
               displayDate(loan.due),
-              status + (late ? " · Quá hạn " + late + " ngày" : ""),
+              loan.overdue ? "Quá hạn " + late + " ngày · " + status : status,
             ],
           },
         ];
       }),
-    [data, filter, day],
+    [data, filter],
   );
   return (
     <>

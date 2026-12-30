@@ -14,4 +14,11 @@ export interface DataTableProps<TData extends RowData> {
   initialPageSize?: number;
   isLoading?: boolean;
   pageSizeOptions?: number[];
+  /** The caller supplies one filtered page and owns the search form. */
+  serverPage?: {
+    pageIndex: number;
+    pageSize: number;
+    total: number;
+    onChange: (pageIndex: number, pageSize: number) => void;
+  };
 }

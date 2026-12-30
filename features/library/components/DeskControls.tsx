@@ -1,29 +1,36 @@
-import { type FormEventHandler, type ReactNode, useMemo } from "react";
-import { Eye, Pencil, Plus, Trash2, Download } from "lucide-react";
+import { useState, type FormEventHandler, type ReactNode, useMemo } from "react";
+import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { Modal } from "@/components/ui/Modal";
-import { DataTable, createDataTableColumnHelper } from "@/components/ui/DataTable";
+import {
+  DataTable,
+  type DataTableProps,
+  createDataTableColumnHelper,
+} from "@/components/ui/DataTable";
 import { TableLocale, vietnameseTable } from "@/components/ui/DataTable/locale";
 import { Tab, Tabs, TabList, TabPanel } from "@/components/ui/Tabs";
 import { appToast } from "@/components/common/AppToast";
 import { useCommand } from "../hooks/use-library";
 import { useFilters } from "../navigation";
-import { toCsv } from "../csv";
 
-export function useSave(close: () => void) {
+export function useSave(close: () => void, original?: object) {
   const mutation = useCommand();
+  const [initial] = useState(original);
   return {
     pending: mutation.isPending,
     error: mutation.error,
-    save: (command: Parameters<typeof mutation.mutate>[0]) =>
-      mutation.mutate(command, {
-        onSuccess: () => {
-          appToast.success("Đã lưu thay đổi.", { position: "bottom-center" });
-          close();
+    save: (command: Parameters<typeof mutation.mutate>[0]["command"]) =>
+      mutation.mutate(
+        { command, original: initial },
+        {
+          onSuccess: () => {
+            appToast.success("Đã lưu thay đổi.", { position: "bottom-center" });
+            close();
+          },
         },
-      }),
+      ),
   };
 }
 
@@ -148,7 +155,7 @@ export function Panels<T extends string>({
   );
 }
 
-export function download(name: string, csv: string) {
+export function download(name: string, csv: string | Blob) {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
@@ -162,13 +169,13 @@ const pageSize = 10;
 interface LedgerProps {
   rows: Row[];
   headers: string[];
-  search: string;
+  search?: string;
+  serverPage?: DataTableProps<Row>["serverPage"];
   view?: (id: string) => void;
   edit?: (id: string) => void;
   remove?: (id: string) => void;
-  exportName?: string;
 }
-export function Ledger({ rows, headers, search, view, edit, remove, exportName }: LedgerProps) {
+export function Ledger({ rows, headers, search, view, edit, remove, serverPage }: LedgerProps) {
   const columns = useMemo(() => {
     const values = headers.map((header, index) =>
       helper.accessor((row) => row.cells[index], { id: header, header }),
@@ -201,39 +208,15 @@ export function Ledger({ rows, headers, search, view, edit, remove, exportName }
         </div>
       ),
     });
-    const csv = helper.display({
-      id: "actions",
-      enableSorting: false,
-      header: ({ table }) => {
-        const filtered = table.getFilteredRowModel().rows;
-        return (
-          <Button
-            variant="text"
-            color="primary"
-            className="whitespace-nowrap"
-            disabled={!filtered.length}
-            startIcon={<Download size={16} />}
-            onClick={() =>
-              download(
-                exportName ?? "bao-cao",
-                toCsv([headers, ...filtered.map((row) => row.original.cells)]),
-              )
-            }
-          >
-            Xuất CSV
-          </Button>
-        );
-      },
-    });
-    if (exportName) return helper.columns([...values, csv]);
     if (view || edit || remove) return helper.columns([...values, actions]);
     return helper.columns(values);
-  }, [headers, view, edit, remove, exportName]);
+  }, [headers, view, edit, remove]);
   return (
     <TableLocale value={vietnameseTable}>
       <DataTable
         columns={columns}
         data={rows}
+        serverPage={serverPage}
         globalFilterPlaceholder={search}
         initialPageSize={pageSize}
         emptyMessage="Không có dữ liệu phù hợp."

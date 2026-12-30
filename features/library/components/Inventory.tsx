@@ -3,7 +3,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { Modal } from "@/components/ui/Modal";
 import { appToast } from "@/components/common/AppToast";
-import { borrowedIds, catalogOf, lookup } from "../domain";
+import { lookup } from "../domain";
 import { useCommand } from "../hooks/use-library";
 import { useFilters } from "../navigation";
 import { conditions } from "../schemas/library";
@@ -12,17 +12,24 @@ import type { Inventory } from "../types";
 import { Panels, Toolbar, Ledger, Filter } from "./DeskControls";
 import { BookForm, CopyForm, NameForm } from "./InventoryForms";
 
-const labels = { books: "Đầu sách", copies: "Cuốn sách", genres: "Thể loại", authors: "Tác giả" };
+const labels = {
+  books: "Đầu sách",
+  copies: "Cuốn sách",
+  genres: "Thể loại",
+  authors: "Tác giả",
+  publishers: "Nhà xuất bản",
+};
 const headings = {
   books: ["Mã", "Tên sách", "Tác giả", "Thể loại", "Nhà xuất bản", "Năm", "Còn / Tổng"],
   copies: ["Mã cuốn", "Mã sách", "Tên sách", "Tình trạng", "Mượn trả"],
   genres: ["Mã", "Tên thể loại", "Số đầu sách"],
+  publishers: ["Mã", "Tên nhà xuất bản", "Số đầu sách"],
   authors: ["Mã", "Tên tác giả", "Số đầu sách"],
 };
 function inventoryRows(data: Desk, kind: Inventory, filter: string) {
   if (kind === "books")
-    return catalogOf(data)
-      .books.filter((b) => !filter || b.genres.includes(filter))
+    return data.books
+      .filter((b) => !filter || b.genres.includes(filter))
       .map((b) => ({
         id: b.id,
         cells: [
@@ -36,7 +43,6 @@ function inventoryRows(data: Desk, kind: Inventory, filter: string) {
         ],
       }));
   if (kind === "copies") {
-    const busy = borrowedIds(data.loans);
     return data.copies
       .filter((c) => !filter || filter === c.condition)
       .map((c) => ({
@@ -46,7 +52,7 @@ function inventoryRows(data: Desk, kind: Inventory, filter: string) {
           c.bookId,
           lookup(data.books, c.bookId).title,
           c.condition,
-          busy.has(c.id) ? "Đang mượn" : "Chưa cho mượn",
+          c.borrowed ? "Đang mượn" : "Chưa cho mượn",
         ],
       }));
   }
@@ -56,7 +62,11 @@ function inventoryRows(data: Desk, kind: Inventory, filter: string) {
       item.id,
       item.name,
       data.books.filter((b) =>
-        kind === "genres" ? b.genreIds.includes(item.id) : b.authorId === item.id,
+        kind === "genres"
+          ? b.genreIds.includes(item.id)
+          : kind === "publishers"
+            ? b.publisherId === item.id
+            : b.authorId === item.id,
       ).length,
     ],
   }));
@@ -101,6 +111,14 @@ function InventoryList({ data, kind }: { data: Desk; kind: Inventory }) {
         remove={remove}
       />
       {dialog?.mode === "edit" &&
+        dialog.id &&
+        !data[kind].some((item) => item.id === dialog.id) && (
+          <Modal open title="Dữ liệu không còn tồn tại" closeLabel="Đóng" onClose={close}>
+            Danh sách đã được cập nhật.
+          </Modal>
+        )}
+      {dialog?.mode === "edit" &&
+        (!dialog.id || data[kind].some((item) => item.id === dialog.id)) &&
         (kind === "books" ? (
           <BookForm {...form} />
         ) : kind === "copies" ? (
@@ -140,7 +158,7 @@ function InventoryList({ data, kind }: { data: Desk; kind: Inventory }) {
           isConfirming={mutation.isPending}
           onConfirm={() =>
             mutation.mutate(
-              { action: "remove", kind, id: current.id },
+              { command: { action: "remove", kind, id: current.id } },
               {
                 onSuccess: () => {
                   close();

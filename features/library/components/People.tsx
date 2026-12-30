@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { InputField } from "@/components/ui/InputField";
 import { SelectBox } from "@/components/ui/SelectBox";
 import { Modal } from "@/components/ui/Modal";
-import { displayDate, lateDays, lookup, nextId, outstanding, titleOf, today } from "../domain";
+import { displayDate, lookup, nextId, outstanding, today } from "../domain";
 import {
   readerSchema,
   genders,
@@ -20,12 +20,13 @@ const genderOptions = genders.map((value) => ({ value, label: value }));
 const roleOptions = Object.entries(roles).map(([value, label]) => ({ value, label }));
 const dateProps = { inputLabel: { shrink: true } };
 interface EditProps {
+  userId?: string;
   data: Desk;
   id?: string;
   close: () => void;
 }
 function ReaderForm({ data, id, close }: EditProps) {
-  const mutation = useSave(close);
+  const mutation = useSave(close, id ? lookup(data.readers, id) : undefined);
   const { control, handleSubmit } = useForm<Reader>({
     resolver: zodResolver(readerSchema),
     defaultValues: id
@@ -73,8 +74,8 @@ function ReaderForm({ data, id, close }: EditProps) {
   );
 }
 const staffNumberLength = 2;
-function StaffForm({ data, id, close }: EditProps) {
-  const mutation = useSave(close);
+function StaffForm({ data, id, close, userId }: EditProps) {
+  const mutation = useSave(close, id ? lookup(data.staff, id) : undefined);
   const { control, handleSubmit } = useForm<StaffInput>({
     resolver: zodResolver(staffSchema),
     defaultValues: id
@@ -86,7 +87,7 @@ function StaffForm({ data, id, close }: EditProps) {
           phone: "",
           started: today(),
           username: "",
-          role: "NHANVIEN",
+          role: "STAFF",
           password: "",
         },
   });
@@ -111,13 +112,23 @@ function StaffForm({ data, id, close }: EditProps) {
         slotProps={dateProps}
         control={control}
       />
-      <SelectBox name="role" label="Vai trò" control={control} options={roleOptions} />
+      <SelectBox
+        name="role"
+        disabled={!!id && id === userId}
+        label="Vai trò"
+        control={control}
+        options={roleOptions}
+      />
       <InputField name="username" label="Tên đăng nhập" control={control} autoComplete="off" />
       <InputField
         name="password"
         label={id ? "Đặt lại mật khẩu" : "Mật khẩu"}
         type="password"
-        helperText={id ? "Để trống để giữ mật khẩu hiện tại." : "Tối thiểu 8 ký tự."}
+        helperText={
+          id
+            ? "Để trống để giữ mật khẩu hiện tại."
+            : "Để trống nếu chưa cấp tài khoản. Mật khẩu từ 8 đến 128 ký tự."
+        }
         control={control}
         autoComplete="new-password"
       />
@@ -139,7 +150,7 @@ function History({ data, id, close }: EditProps & { id: string }) {
       <h3 className="mt-5 font-semibold text-foreground">Đang mượn {active.length} cuốn</h3>
       {active.map((item) => (
         <p key={item.copyId}>
-          {item.copyId} · {titleOf(data, item.copyId)}
+          {item.copyId} · {item.title}
         </p>
       ))}
       <h3 className="mt-6 font-semibold text-foreground">Lịch sử mượn trả</h3>
@@ -150,10 +161,10 @@ function History({ data, id, close }: EditProps & { id: string }) {
             {loan.id} · Mượn {displayDate(loan.borrowed)} · Hạn {displayDate(loan.due)}
           </p>
           {loan.items.map((item) => {
-            const late = lateDays(loan.due, item.returned ?? today());
+            const late = item.lateDays;
             return (
               <p key={item.copyId}>
-                {item.copyId} · {titleOf(data, item.copyId)} ·{" "}
+                {item.copyId} · {item.title} ·{" "}
                 {item.returned ? "Trả " + displayDate(item.returned) : "Chưa trả"}
                 {late > 0 && <span className="text-warning"> · Trễ {late} ngày</span>}
               </p>
@@ -166,7 +177,15 @@ function History({ data, id, close }: EditProps & { id: string }) {
 }
 const staffHeaders = ["Mã", "Họ tên", "Điện thoại", "Vào làm", "Tài khoản", "Vai trò"];
 const readerHeaders = ["Mã", "Họ tên", "Ngày sinh", "Điện thoại", "Đăng ký", "Đang mượn"];
-export function People({ data, staff = false }: { data: Desk; staff?: boolean }) {
+export function People({
+  data,
+  staff = false,
+  userId,
+}: {
+  data: Desk;
+  staff?: boolean;
+  userId?: string;
+}) {
   const [editing, setEditing] = useState<{ id?: string }>();
   const edit = useCallback((id: string) => setEditing({ id }), []);
   const [history, setHistory] = useState<string>();
@@ -175,7 +194,14 @@ export function People({ data, staff = false }: { data: Desk; staff?: boolean })
       staff
         ? data.staff.map((p) => ({
             id: p.id,
-            cells: [p.id, p.name, p.phone, displayDate(p.started), p.username, roles[p.role]],
+            cells: [
+              p.id,
+              p.name,
+              p.phone,
+              displayDate(p.started),
+              p.username + (p.hasAccount ? " · Đã cấp" : " · Chưa cấp"),
+              roles[p.role],
+            ],
           }))
         : data.readers.map((p) => ({
             id: p.id,
@@ -203,7 +229,9 @@ export function People({ data, staff = false }: { data: Desk; staff?: boolean })
         edit={edit}
         view={staff ? undefined : setHistory}
       />
-      {editing && <Form data={data} id={editing.id} close={() => setEditing(undefined)} />}
+      {editing && (
+        <Form userId={userId} data={data} id={editing.id} close={() => setEditing(undefined)} />
+      )}
       {history && <History data={data} id={history} close={() => setHistory(undefined)} />}
     </>
   );

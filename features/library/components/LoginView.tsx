@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { LogIn, UserRound, ShieldCheck } from "lucide-react";
+import { LogIn } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/Button";
 import { InputField } from "@/components/ui/InputField";
@@ -7,11 +7,10 @@ import { InlineAlert } from "@/components/ui/InlineAlert";
 import { useLogin } from "../hooks/use-library";
 import { adminOnly, firstSection, goTo, type Section } from "../navigation";
 import { loginSchema, type Login } from "../schemas/library";
-import { samplePassword } from "../services/library";
 
 export default function LoginView({ target }: { target?: Section }) {
   const login = useLogin();
-  const { control, handleSubmit, reset } = useForm<Login>({
+  const { control, handleSubmit } = useForm<Login>({
     defaultValues: { username: "", password: "" },
     resolver: zodResolver(loginSchema),
   });
@@ -52,29 +51,6 @@ export default function LoginView({ target }: { target?: Section }) {
           Đăng nhập
         </Button>
       </form>
-      <div className="space-y-3 border-t border-default pt-5">
-        <h2 className="text-sm font-medium">Điền tài khoản mẫu</h2>
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              ["nhanvien", "Nhân viên", UserRound],
-              ["admin", "Admin", ShieldCheck],
-            ] as const
-          ).map(([username, label, Icon]) => (
-            <Button
-              key={username}
-              variant="outline"
-              startIcon={<Icon size={16} />}
-              onClick={() => reset({ username, password: samplePassword })}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-        <p className="text-sm text-muted">
-          Bản dùng thử chỉ lưu dữ liệu cho đến khi tải lại trang. Vui lòng dùng thông tin giả lập.
-        </p>
-      </div>
     </section>
   );
 }

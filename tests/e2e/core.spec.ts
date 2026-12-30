@@ -1,5 +1,26 @@
+import { testApi } from "../../features/library/testing/api";
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  const api = testApi();
+  await page.route("**/api/v1/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname.slice("/api/v1".length);
+    if (path === "/reports/readers/export") {
+      expect(url.searchParams.get("q")).toBe("DG013");
+      expect(url.searchParams.has("page")).toBe(false);
+      return route.fulfill({ contentType: "text/csv", body: "DG013,Bùi Mai Anh" });
+    }
+    const json = api.handle(
+      path,
+      req.method(),
+      req.postData() ?? "",
+      Object.fromEntries(url.searchParams),
+    );
+    return route.fulfill(json ? { json } : { status: 204 });
+  });
+});
 test("library and examples work without browser errors", async ({ page, isMobile }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -104,7 +125,8 @@ test("library loans update inventory, returns, reports and account access", asyn
   await page.goto("/");
   await shot("catalog");
   await page.getByRole("button", { name: /Đăng nhập/ }).click();
-  await button("Nhân viên").click();
+  await page.getByLabel("Tên đăng nhập").fill("nhanvien");
+  await page.getByLabel("Mật khẩu").fill(crypto.randomUUID());
   await button("Đăng nhập").click();
   await expect(button("Thêm đầu sách")).toBeVisible();
   await expect(button("Dữ liệu")).toHaveCount(0);
@@ -144,9 +166,11 @@ test("library loans update inventory, returns, reports and account access", asyn
   await page.getByRole("tab", { name: "Sách quá hạn" }).click();
   await expect(page.getByText("C002", { exact: true })).toBeVisible();
   await expect(button("Xuất CSV")).toHaveCount(0);
+  await expect(button("In")).toHaveCount(0);
   await button("Đăng xuất").click();
   await page.getByRole("button", { name: /Đăng nhập/ }).click();
-  await button("Admin").click();
+  await page.getByLabel("Tên đăng nhập").fill("admin");
+  await page.getByLabel("Mật khẩu").fill(crypto.randomUUID());
   await button("Đăng nhập").click();
   await navigate("Nhân viên");
   await expect(button("Thêm nhân viên")).toBeVisible();
@@ -161,16 +185,21 @@ test("library loans update inventory, returns, reports and account access", asyn
       buffer: Buffer.from(header + csv),
     });
   await choose(row + "\n" + row);
-  await button("Nhập độc giả").click();
+  await button("Kiểm tra CSV").click();
   await expect(page.getByRole("alert").filter({ hasText: "Chưa nhập dữ liệu" })).toContainText(
     "Dòng 3",
   );
   await choose(row);
+  await button("Kiểm tra CSV").click();
   await button("Nhập độc giả").click();
   await expect(page.getByText("Đã nhập 1 độc giả.")).toBeVisible();
   await navigate("Báo cáo");
+  await expect(page.getByTestId("data-table-row")).toHaveCount(10);
+  await button("Trang sau").click();
+  await expect(page.getByTestId("data-table-row")).toHaveCount(2);
   await page.getByRole("tab", { name: "Mượn theo độc giả" }).click();
   await page.getByLabel("Lọc báo cáo").fill("DG013");
+  await button("Áp dụng").click();
   await expect(page.getByTestId("data-table-row")).toHaveCount(1);
   const download = page.waitForEvent("download");
   await button("Xuất CSV").click();
@@ -179,5 +208,8 @@ test("library loans update inventory, returns, reports and account access", asyn
   const csv = await readFile(await file.path(), "utf8");
   expect(csv).toContain("Bùi Mai Anh");
   expect(csv).not.toContain("DG001");
+  await page.reload();
+  await expect(page.getByLabel("Tên đăng nhập")).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

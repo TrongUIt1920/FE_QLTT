@@ -17,7 +17,11 @@ export default defineConfig({
   workers: 2,
   timeout: TEST_TIMEOUT_MS,
   reporter: [["list"], ["html", { open: "never" }]],
-  use: { trace: "retain-on-failure", screenshot: "only-on-failure" },
+  use: {
+    channel: process.env.PLAYWRIGHT_CHANNEL,
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
   projects: [
     ...(["light", "dark"] as const).flatMap((colorScheme) => [
       {
@@ -45,7 +49,7 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         NEXT_PUBLIC_APP_ENV: "test",
-        NEXT_PUBLIC_API_BASE_URL: `${coreUrl}/api`,
+        NEXT_PUBLIC_API_BASE_URL: `${coreUrl}/api/v1`,
         NEXT_PUBLIC_SITE_URL: coreUrl,
         ENABLE_DEMO_AUTH: "true",
       },
@@ -57,7 +61,7 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         NEXT_PUBLIC_APP_ENV: "test",
-        NEXT_PUBLIC_API_BASE_URL: `${demoUrl}/api`,
+        NEXT_PUBLIC_API_BASE_URL: `${demoUrl}/api/v1`,
         NEXT_PUBLIC_SITE_URL: demoUrl,
         ENABLE_DEMO_AUTH: "true",
         DEMO_SESSION_SECRET: randomBytes(32).toString("hex"),

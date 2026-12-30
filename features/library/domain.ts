@@ -1,4 +1,4 @@
-import type { Library, Loan, Catalog } from "./types";
+import type { Library, Loan } from "./types";
 import type { Copy } from "./schemas/library";
 const MS_PER_DAY = 86_400_000;
 const dayFormatter = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
@@ -22,7 +22,8 @@ export function nextId(prefix: string, rows: { id: string }[], width = 3) {
     .filter(Number.isInteger);
   return prefix + String(Math.max(0, ...numbers) + 1).padStart(width, "0");
 }
-export const outstanding = (loan: Loan) => loan.items.filter((item) => !item.returned);
+export const outstanding = <T extends Loan["items"][number]>(loan: { items: T[] }) =>
+  loan.items.filter((item) => !item.returned);
 export const statuses = {
   open: "Chưa trả",
   partial: "Đã trả một phần",
@@ -39,7 +40,7 @@ export function borrowedIds(loans: Loan[]) {
 export function canBorrow(copy: Copy, busy: Set<string>) {
   return copy.condition === "Tốt" && !busy.has(copy.id);
 }
-export function catalogOf(data: Library): Catalog {
+export function catalogOf(data: Library) {
   const busy = borrowedIds(data.loans);
   return {
     genres: data.genres,
@@ -47,6 +48,7 @@ export function catalogOf(data: Library): Catalog {
       const copies = data.copies.filter((copy) => copy.bookId === book.id);
       return {
         ...book,
+        publisherId,
         author: lookup(data.authors, book.authorId).name,
         publisher: lookup(data.publishers, publisherId).name,
         genres: book.genreIds.map((id) => lookup(data.genres, id).name),

@@ -2,10 +2,12 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
+import { AppApiError } from "@/services/api/api-error";
 import { makeQueryClient } from "@/services/query/query-client";
-import { library, createLibraryService, samplePassword } from "../services/library";
+import { library, createLibraryService } from "../services/library";
 import { deskOptions, userOptions, catalogOptions } from "../queries/library";
 import type { Section } from "../navigation";
+import { testApi } from "../testing/api";
 import DeskView from "./DeskView";
 import LoginView from "./LoginView";
 import { QueryState } from "./QueryState";
@@ -15,7 +17,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/common/AppToast", () => ({ appToast: { success: vi.fn() } }));
 beforeEach(() => {
-  Object.assign(library, createLibraryService());
+  Object.assign(library, createLibraryService(testApi().adapter));
   window.history.replaceState(null, "", "/");
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
 });
@@ -25,7 +27,7 @@ const tab = (name: string) => screen.getByRole("tab", { name });
 async function openDesk(section: Section) {
   const user = userEvent.setup();
   const client = makeQueryClient();
-  const actor = await library.login({ username: "admin", password: samplePassword });
+  const actor = await library.login({ username: "admin", password: crypto.randomUUID() }, vi.fn());
   client.setQueryData(userOptions().queryKey, actor);
   await client.prefetchQuery(catalogOptions());
   const view = () => (
@@ -59,10 +61,11 @@ describe("staff workspace", () => {
         <LoginView target="du-lieu" />
       </QueryClientProvider>,
     );
-    await user.click(button("Nhân viên"));
+    await user.type(screen.getByLabelText("Tên đăng nhập"), "nhanvien");
+    await user.type(screen.getByLabelText("Mật khẩu"), crypto.randomUUID());
     await user.click(button("Đăng nhập"));
     await waitFor(() => expect(window.location.search).toContain("kho-sach"));
-    expect(client.getQueryData(userOptions().queryKey)?.role).toBe("NHANVIEN");
+    expect(client.getQueryData(userOptions().queryKey)?.role).toBe("STAFF");
     const employee = await library.session();
     if (!employee) throw new Error("Missing employee");
     render(
@@ -108,6 +111,21 @@ describe("staff workspace", () => {
     await click("Xóa");
     await waitFor(() => expect(screen.queryByText("Minh Anh")).not.toBeInTheDocument());
   }, 15000);
+  it("retains publisher input on conflict and refreshes the desk", async () => {
+    const { user, select, click } = await openDesk("kho-sach");
+    await select("Nhà xuất bản");
+    await click("Thêm nhà xuất bản");
+    const field = screen.getByLabelText("Tên nhà xuất bản");
+    await user.type(field, "UIT");
+    const desk = vi.spyOn(library, "desk");
+    vi.spyOn(library, "execute").mockRejectedValueOnce(
+      new AppApiError({ message: "Tên đã tồn tại", code: "CONFLICT", status: 409 }),
+    );
+    await click("Lưu");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Tên đã tồn tại");
+    expect(field).toHaveValue("UIT");
+    expect(desk).toHaveBeenCalledOnce();
+  });
   it("changes a reader and shows their current copies and history", async () => {
     const { click, user } = await openDesk("doc-gia");
     await click("Xem DG001");
@@ -146,19 +164,44 @@ describe("staff workspace", () => {
         ?.items.every((i) => i.returned),
     ).toBe(true);
   });
-  it("switches between the three report views", async () => {
-    const { select } = await openDesk("bao-cao");
+  it("switches between the five report views", async () => {
+    const { select, click } = await openDesk("bao-cao");
     expect(await screen.findByText("Tổng cuốn")).toBeInTheDocument();
     expect(screen.getByText("12 dòng")).toBeVisible();
     expect(button("Trang sau")).toBeEnabled();
+    expect(screen.getAllByTestId("data-table-row")).toHaveLength(10);
+    await click("Trang sau");
+    expect(window.location.search).toContain("page=2");
     await select("Mượn theo độc giả");
-    expect(screen.getByText("Số phiếu")).toBeVisible();
+    expect(await screen.findByText("Số phiếu")).toBeVisible();
+    await select("Mượn trả theo ngày");
+    expect(await screen.findByText("Ngày")).toBeVisible();
+    await select("Sách mượn nhiều");
+    expect(await screen.findByText("Lượt mượn")).toBeVisible();
     await select("Sách quá hạn");
+    await screen.findByText("C002");
     expect(button("Xuất CSV")).toBeEnabled();
+  });
+  it("requires confirmation before restoring the selected backup and compares counts", async () => {
+    const name = "IE103_" + "a".repeat(32) + ".bak";
+    vi.spyOn(library, "backups").mockResolvedValue([{ name, createdAt: "2026-12-30", bytes: 100 }]);
+    const restore = vi.spyOn(library, "restore").mockResolvedValue({
+      database: "sample_test",
+      counts: [{ tableName: "Books", current: 14, restored: 12 }],
+    });
+    const { click } = await openDesk("du-lieu");
+    await click("Khôi phục thử");
+    await click("Hủy");
+    expect(restore).not.toHaveBeenCalled();
+    await click("Khôi phục thử");
+    await click("Xác nhận khôi phục");
+    await screen.findByText(/sample_test/);
+    expect(restore.mock.calls[0][0]).toBe(name);
+    expect(screen.getByText("-2")).toBeVisible();
   });
   it("validates a CSV selection and offers all downloads", async () => {
     const { click } = await openDesk("du-lieu");
-    await click("Nhập độc giả");
+    await click("Kiểm tra CSV");
     expect(await screen.findByRole("alert")).toHaveTextContent("chọn tệp CSV");
     expect(button("Tải tệp mẫu")).toBeEnabled();
     expect(button("Tồn kho")).toBeEnabled();
