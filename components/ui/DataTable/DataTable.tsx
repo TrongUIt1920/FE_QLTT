@@ -13,6 +13,8 @@ import TableSortLabel from "@mui/material/TableSortLabel";
 import TextField from "@mui/material/TextField";
 import { useTable, type RowData } from "@tanstack/react-table";
 import { Search } from "lucide-react";
+import { useContext } from "react";
+import { TableLocale } from "./locale";
 
 import { LoadingState } from "@/components/ui/LoadingState";
 
@@ -29,6 +31,7 @@ export function DataTable<TData extends RowData>({
   isLoading = false,
   pageSizeOptions = [5, 10, 25],
 }: DataTableProps<TData>) {
+  const messages = useContext(TableLocale);
   const table = useTable({
     features: dataTableFeatures,
     columns,
@@ -75,9 +78,7 @@ export function DataTable<TData extends RowData>({
           placeholder={globalFilterPlaceholder}
           value={String(globalFilter ?? "")}
         />
-        <span className="text-xs font-medium text-muted">
-          {rowCount} {rowCount === 1 ? "record" : "records"}
-        </span>
+        <span className="text-xs font-medium text-muted">{messages.count(rowCount)}</span>
       </div>
 
       <TableContainer>
@@ -161,6 +162,7 @@ export function DataTable<TData extends RowData>({
       </TableContainer>
 
       <TablePagination
+        {...messages.pagination}
         component="div"
         count={rowCount}
         onPageChange={(_, pageIndex) => table.setPageIndex(pageIndex)}

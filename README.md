@@ -1,4 +1,29 @@
-# Enterprise Frontend Boilerplate
+# IE103 · Thư viện UIT
+
+Giao diện thư viện chạy tại `/`. Khách có thể tra cứu sách theo tên hoặc tác giả, lọc theo thể loại và xem số cuốn có thể mượn. Việc mượn và trả diễn ra tại quầy.
+
+Chọn **Đăng nhập nội bộ**, bấm **Nhân viên** hoặc **Admin** để điền tài khoản mẫu, rồi bấm **Đăng nhập**. Các tài khoản này chỉ mô phỏng phân quyền trong bộ nhớ của tab hiện tại. Chỉ dùng dữ liệu giả lập. Tải lại trang sẽ khôi phục dữ liệu mẫu và kết thúc phiên.
+
+| Màn hình         | Địa chỉ              | Quyền                                                                      |
+| ---------------- | -------------------- | -------------------------------------------------------------------------- |
+| Tra cứu          | `/`                  | Công khai                                                                  |
+| Đăng nhập nội bộ | `/?screen=dang-nhap` | Công khai                                                                  |
+| Kho sách         | `/?screen=kho-sach`  | Nhân viên, Admin                                                           |
+| Độc giả          | `/?screen=doc-gia`   | Nhân viên, Admin                                                           |
+| Mượn trả         | `/?screen=muon-tra`  | Nhân viên, Admin                                                           |
+| Báo cáo          | `/?screen=bao-cao`   | Nhân viên, Admin xem được cả ba báo cáo. Admin có thể xuất kết quả đã lọc. |
+| Nhân viên        | `/?screen=nhan-vien` | Admin                                                                      |
+| Dữ liệu          | `/?screen=du-lieu`   | Admin                                                                      |
+
+## Mô hình dữ liệu và tích hợp API
+
+- Dữ liệu mẫu trong `features/library/services/fixtures.ts` được chuyển từ dữ liệu IE103. Mỗi đầu sách liên kết một tác giả, một nhà xuất bản và nhiều thể loại theo ERD. Thông tin nhà xuất bản nhập trong biểu mẫu đầu sách. Bìa chỉ dùng để minh họa.
+- Mỗi phiếu có một độc giả và một nhân viên lấy từ phiên hiện tại. Mỗi dòng chi tiết chứa mã cuốn và ngày trả riêng. Hạn trả mặc định là 14 ngày, có thể chỉnh khi lập phiếu. Ngày trả theo lịch Việt Nam. Một cuốn có thể mượn khi ở trạng thái Tốt và không nằm trên phiếu chưa trả.
+- Để thử trả từng phần, mở Mượn trả, xem phiếu `PM014`, trả một trong hai cuốn đang giữ rồi kiểm tra lại số cuốn Clean Code có thể mượn. Thử xuất báo cáo tồn kho với bộ lọc `S011` bằng tài khoản Admin.
+- Nhập độc giả dùng CSV UTF-8 tối đa 2 MB, dòng tiêu đề `MADG,HOTEN,GIOITINH,NGSINH,DCHI,SODT,NGDK`. Ngày theo `YYYY-MM-DD`, giới tính Nam hoặc Nữ, số điện thoại gồm 10 chữ số bắt đầu bằng 0. Một dòng sai sẽ hủy toàn bộ lần nhập.
+- Khi nối API, thay adapter `features/library/services/library.ts` và giữ các hàm truy vấn trong `features/library/queries` cùng mutation trong `features/library/hooks`. API thật cần xác thực người dùng, phân quyền cho từng thao tác và kiểm tra tình trạng cuốn trong giao dịch ghi phiếu. Không đưa mật khẩu mẫu hoặc dữ liệu riêng tư vào trình duyệt khi dùng dữ liệu thật.
+
+## Frontend foundation
 
 A Next.js App Router starter with strict TypeScript, MUI, semantic Tailwind utilities, TanStack Query/Table, Axios, React Hook Form, Zod, and tested shared components. Node 24 LTS and pnpm 10.12.1 are the supported toolchain; exact dependency versions live in package.json and the lockfile.
 
@@ -12,13 +37,13 @@ cp .env.example .env.local
 corepack pnpm dev
 ```
 
-The public starter is at http://localhost:3000. The component catalog and data examples live at /examples. No login or secret is needed for the default starter.
+Open http://localhost:3000 for the library. The original component catalog and data examples remain at /examples. The library uses its own in-memory demo independent of the boilerplate's optional authentication example.
 
-Demo authentication is disabled by default. To explore it locally, set ENABLE_DEMO_AUTH=true and generate a unique DEMO_SESSION_SECRET of at least 32 characters in your local environment. Open /login. Any schema-valid credentials demonstrate a session; they do not identify a real user. Registration and password recovery explicitly report that no backend is connected. The production runtime always rejects demo authentication, even if the flag is enabled.
+The boilerplate authentication example is disabled by default. To explore it locally, set ENABLE_DEMO_AUTH=true and generate a unique DEMO_SESSION_SECRET of at least 32 characters in your local environment. Open /login. Any schema-valid credentials demonstrate a session; they do not identify a real user. Registration and password recovery explicitly report that no backend is connected. The production runtime always rejects demo authentication, even if the flag is enabled.
 
 ## Architecture
 
-- app/: routes, metadata, providers, fallbacks; / is the independent starter, /examples is the reference dashboard.
+- app/: routes, metadata, providers, fallbacks; / is the library catalog, /examples is the reference dashboard.
 - components/ui/: shared MUI primitives and form controls.
 - components/layout/: reusable shell and page composition.
 - features/: feature-local components, hooks, query options, schemas, services, and types.

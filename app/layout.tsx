@@ -16,15 +16,15 @@ export const metadata: Metadata = {
   },
   metadataBase: new URL(getPublicEnv().NEXT_PUBLIC_SITE_URL),
   title: {
-    default: "Northstar UI Boilerplate",
-    template: "%s | Northstar UI Boilerplate",
+    default: "Thư viện UIT",
+    template: "%s | Thư viện UIT",
   },
   description:
-    "A production-ready Next.js, MUI, and Tailwind design-system foundation for enterprise applications.",
+    "Tra cứu sách theo tên, tác giả hoặc thể loại và xem số cuốn có thể mượn tại Thư viện UIT.",
   openGraph: {
     type: "website",
-    siteName: "Northstar UI Boilerplate",
-    locale: "en_US",
+    siteName: "Thư viện UIT",
+    locale: "vi_VN",
   },
   twitter: {
     card: "summary_large_image",
@@ -39,7 +39,7 @@ export default async function RootLayout({ children }: RootLayoutProps) {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
 
   return (
-    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html lang="vi" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body>
         {nonce ? (
           <Script id="runtime-style-nonce" nonce={nonce} strategy="beforeInteractive">

@@ -4,9 +4,9 @@ import { designTokens } from "@/theme/tokens";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Enterprise Frontend Boilerplate",
-    short_name: "Frontend Boilerplate",
-    description: "A production-ready Next.js, MUI, and Tailwind design-system foundation",
+    name: "Thư viện UIT",
+    short_name: "Thư viện UIT",
+    description: "Tra cứu sách và quản lý thư viện",
     start_url: "/",
     display: "standalone",
     background_color: designTokens.color.semantic.light.background.canvas,
