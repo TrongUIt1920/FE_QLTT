@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { testApi } from "@/features/library/testing/api";
 import { library, createLibraryService } from "@/features/library/services/library";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import { makeQueryClient } from "@/services/query/query-client";
 import { getAccessibilityViolations } from "@/tests/accessibility";
 import HomePage from "./page";
 import { LibraryApp } from "@/features/library/components/LibraryApp";
+import type { Catalog } from "@/features/library/types";
 import { catalogOptions } from "@/features/library/queries/library";
 
 // Vitest imports asset URLs without the dimensions attached by the Next.js image loader.
@@ -27,6 +28,77 @@ beforeEach(() => {
 });
 afterEach(() => window.history.replaceState(null, "", "/"));
 describe("library home", () => {
+  it("requests 24 books for the initial grid and subsequent filtered pages", async () => {
+    const client = makeQueryClient();
+    const initial = await client.fetchQuery(catalogOptions());
+    const filtered = await client.fetchQuery(catalogOptions({ page: 2, genreId: "TL01" }));
+    expect(initial.meta).toMatchObject({ page: 1, pageSize: 24 });
+    expect(filtered.meta).toMatchObject({ page: 2, pageSize: 24, total: 6 });
+  });
+  it("keeps results and focus while a search or filter is loading", async () => {
+    const client = makeQueryClient();
+    await client.prefetchQuery(catalogOptions());
+    const user = userEvent.setup();
+    const view = () => (
+      <QueryClientProvider client={client}>
+        <LibraryApp />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view());
+    const search = screen.getByRole("searchbox");
+    const genre = screen.getByLabelText("Thể loại");
+    const first = screen.getByText("Mắt biếc");
+
+    const filtered = await library.catalog({ genreId: "TL01" });
+    const result = await library.catalog({ q: "Mắt biếc", genreId: "TL01" });
+    let finish: (books: Catalog) => void;
+    const request = vi.spyOn(library, "catalog").mockImplementation(
+      () =>
+        new Promise<Catalog>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await user.selectOptions(genre, "TL01");
+    rerender(view());
+    expect(genre).toHaveFocus();
+    expect(first).toBeVisible();
+    expect(screen.getByRole("list")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Đang tải sách");
+    finish!(filtered);
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(6));
+    await user.type(search, "Mắt biếc{Enter}");
+    rerender(view());
+    expect(search).toHaveFocus();
+    expect(genre).toHaveValue("TL01");
+    expect(screen.getByRole("status")).toHaveTextContent("Đang tải sách");
+    expect(screen.getAllByRole("listitem")).toHaveLength(6);
+    finish!(result);
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
+    expect(first).toBeVisible();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("list")).toHaveAttribute("aria-busy", "false");
+    expect(request).toHaveBeenCalledTimes(2);
+    request.mockRestore();
+  });
+  it("stops loading after a failed filter and retries the same request", async () => {
+    const client = makeQueryClient();
+    await client.prefetchQuery(catalogOptions());
+    const view = () => (
+      <QueryClientProvider client={client}>
+        <LibraryApp />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view());
+    const request = vi.spyOn(library, "catalog").mockRejectedValueOnce(new Error("Mất kết nối"));
+    await userEvent.selectOptions(screen.getByLabelText("Thể loại"), "TL01");
+    rerender(view());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Mất kết nối");
+    expect(screen.queryByRole("status")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findAllByRole("listitem")).toHaveLength(6);
+    expect(screen.getByLabelText("Thể loại")).toHaveValue("TL01");
+    request.mockRestore();
+  });
   it("filters memberships and availability in the URL and clears empty results", async () => {
     const user = userEvent.setup();
     const client = makeQueryClient();
@@ -39,10 +111,10 @@ describe("library home", () => {
     const { rerender } = render(view());
     await user.selectOptions(screen.getByLabelText("Thể loại"), "TL01");
     rerender(view());
-    expect(await screen.findAllByRole("listitem")).toHaveLength(6);
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(6));
     await user.click(screen.getByRole("checkbox"));
     rerender(view());
-    expect(await screen.findAllByRole("listitem")).toHaveLength(5);
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(5));
     await user.click(screen.getByRole("button", { name: "Dạng danh sách" }));
     rerender(view());
     expect(screen.getByRole("button", { name: /Mắt biếc/ })).toHaveTextContent("NXB Trẻ");

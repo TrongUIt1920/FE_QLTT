@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { library } from "../services/library";
 import type { Filters } from "../types";
 import type { Report } from "../reports";
@@ -13,12 +13,17 @@ export const libraryKeys = {
   reports: () => [...internal, "reports"] as const,
   backups: () => [...internal, "backups"] as const,
 };
-export const catalogOptions = (params: Filters = { page: 1 }) =>
-  queryOptions({
+// Fill complete rows at every catalog breakpoint (2, 3, 4 or 6 columns).
+const CATALOG_PAGE_SIZE = 24;
+export const catalogOptions = (filters: Filters = {}) => {
+  const params = { page: 1, ...filters, pageSize: CATALOG_PAGE_SIZE };
+  return queryOptions({
     queryKey: [...libraryKeys.catalog(), params],
     queryFn: ({ signal }) => library.catalog(params, signal),
+    placeholderData: keepPreviousData,
     retry: false,
   });
+};
 export const bookOptions = (id: string) =>
   queryOptions({
     queryKey: [...libraryKeys.catalog(), id],

@@ -1,5 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { BookOpen, ChevronDown, LayoutGrid, List, Search, SlidersHorizontal } from "lucide-react";
+import {
+  BookOpen,
+  ChevronDown,
+  LayoutGrid,
+  List,
+  LoaderCircle,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -18,7 +26,7 @@ import { QueryState } from "./QueryState";
 
 function SearchBanner({ query, search }: { query: string; search: (q: string) => void }) {
   const { register, handleSubmit } = useForm({
-    defaultValues: { q: query },
+    values: { q: query },
     resolver: zodResolver(searchSchema),
   });
   return (
@@ -146,19 +154,26 @@ export function CatalogView() {
   const clear = () => change({ q: "", genre: "", publisherId: "", available: "" });
   return (
     <>
-      <SearchBanner key={q} query={q} search={(q) => change({ q })} />
+      <SearchBanner query={q} search={(q) => change({ q })} />
       {!catalog.data || !books ? (
         <QueryState query={catalog} />
       ) : (
         <>
-          <div className="relative mt-7 mb-5 flex flex-wrap items-center justify-between gap-4 sm:mt-9 sm:mb-6">
+          <div className="@container relative mt-7 mb-5 flex flex-wrap items-center justify-between gap-4 sm:mt-9 sm:mb-6">
             <h2
               aria-live="polite"
               className="flex min-h-10 items-center gap-2 text-lg font-bold tracking-tight sm:gap-3 sm:text-2xl"
             >
               {q ? "Kết quả tìm kiếm" : "Danh mục sách"}
-              <span className="rounded-full bg-surface-selected px-2.5 py-0.5 text-sm font-semibold text-brand">
-                {catalog.data.meta.total}
+              <span className="inline-grid h-6 min-w-9 place-items-center rounded-full bg-surface-selected px-2.5 text-sm font-semibold text-brand">
+                {catalog.isFetching ? (
+                  <span role="status" className="inline-flex items-center gap-1.5">
+                    <LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />
+                    <span className="sr-only @5xl:not-sr-only">Đang tải sách…</span>
+                  </span>
+                ) : (
+                  catalog.data.meta.total
+                )}
               </span>
             </h2>
             <div className="flex w-full flex-wrap items-center gap-3 text-sm sm:w-auto sm:gap-5">
@@ -182,19 +197,22 @@ export function CatalogView() {
                 </select>
                 <ChevronDown className="pointer-events-none absolute right-3 size-4" aria-hidden />
               </label>
-              <select
-                aria-label="Nhà xuất bản"
-                className="h-10 min-w-0 flex-1 basis-36 truncate sm:max-w-48 sm:flex-auto rounded-md border border-default bg-surface px-3 focus-visible:outline-brand"
-                value={publisherId}
-                onChange={(e) => change({ publisherId: e.target.value })}
-              >
-                <option value="">Tất cả nhà xuất bản</option>
-                {catalog.data.publishers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+              <label className="relative inline-flex h-10 min-w-0 flex-1 basis-36 items-center rounded-md border border-default sm:flex-auto">
+                <select
+                  aria-label="Nhà xuất bản"
+                  className="h-full w-full sm:max-w-48 cursor-pointer appearance-none truncate rounded-md bg-surface pr-8 pl-3 focus-visible:outline-brand"
+                  value={publisherId}
+                  onChange={(e) => change({ publisherId: e.target.value })}
+                >
+                  <option value="">Tất cả nhà xuất bản</option>
+                  {catalog.data.publishers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 size-4" aria-hidden />
+              </label>
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
@@ -227,11 +245,13 @@ export function CatalogView() {
           </div>
           {books.length ? (
             <ul
-              className={
+              aria-busy={catalog.isFetching}
+              className={cn(
+                "transition-opacity ease-standard aria-busy:opacity-70 motion-safe:aria-busy:delay-150",
                 list
                   ? "divide-y divide-default"
-                  : "grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 md:grid-cols-4 lg:grid-cols-6"
-              }
+                  : "grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 md:grid-cols-4 lg:grid-cols-6",
+              )}
             >
               {books.map((book) => (
                 <li key={book.id} className="min-w-0">
@@ -261,7 +281,13 @@ export function CatalogView() {
               ))}
             </ul>
           ) : (
-            <div role="status" className="space-y-4 py-12 text-center">
+            <div
+              role="status"
+              className={cn(
+                "space-y-4 py-12 text-center",
+                catalog.isPlaceholderData && "invisible",
+              )}
+            >
               <p>Không tìm thấy sách phù hợp.</p>
               <Button variant="outline" onClick={clear}>
                 Xóa bộ lọc
@@ -271,7 +297,8 @@ export function CatalogView() {
           {catalog.data.meta.totalPages > 1 && (
             <Pagination
               className="mt-6"
-              page={page}
+              disabled={catalog.isPlaceholderData}
+              page={catalog.data.meta.page}
               count={catalog.data.meta.totalPages}
               onChange={(_, value) => change({ page: String(value) })}
             />
